@@ -219,14 +219,14 @@ main() {
         [[ -t 0 && -t 1 && -z ${SSH_CONNECTION:-} && -z ${SSH_TTY:-} ]] || fatal 'Un terminal local interactif est requis pour appliquer.'
         status "$CYAN" 'Privilèges' 'Les modifications nécessitent sudo et la confirmation APPLIQUER.'
     else
-        status "$CYAN" 'Simulation' 'Aucun sudo ni écriture ; lecture de l’inventaire uniquement.'
+        status "$CYAN" 'Simulation' "Aucun sudo ni écriture ; lecture de l’inventaire uniquement."
     fi
 
     [[ "$(uname -s)" == Linux ]] || fatal 'Ce script nécessite Linux.'
     [[ -r /etc/os-release ]] || fatal 'Distribution indéterminée.'
     source /etc/os-release
     [[ ${ID:-} == cachyos ]] || fatal 'Ce script cible CachyOS.'
-    [[ ! -d /run/archiso ]] || fatal 'Démarrer sur le système installé, hors de l’ISO.'
+    [[ ! -d /run/archiso ]] || fatal "Démarrer sur le système installé, hors de l’ISO."
     validate_settings
     OWNER_UID=$(id -u "$OWNER") || fatal "Compte introuvable : $OWNER."
     (( OWNER_UID != 0 )) || fatal 'Le compte cible doit avoir un UID différent de 0.'
@@ -270,14 +270,14 @@ main() {
     plan_boot_mounts
     status "$GREEN" 'Prêt' 'Les quatre partitions ext4 sont identifiées par UUID, démontées et accessibles en écriture.'
     printf '  Entrées de montage à ajouter dans %s : %s. Un disque absent ne bloque pas le démarrage.\n' "$FSTAB" "${#FSTAB_LINES[@]}"
-    status "$YELLOW" 'Attention' 'Le changement de propriétaire touche tous les fichiers, y compris les fichiers cachés. Il peut modifier les droits d’accès et effacer certains bits spéciaux ou capacités.'
+    status "$YELLOW" 'Attention' "Le changement de propriétaire touche tous les fichiers, y compris les fichiers cachés. Il peut modifier les droits d’accès et effacer certains bits spéciaux ou capacités."
     printf '  Les groupes sont conservés. Un relevé des propriétaires, ACL et capacités précède chaque changement.\n'
     printf '  Taper APPLIQUER pour continuer : '
     IFS= read -r answer || fatal 'Confirmation interrompue.'
     if [[ "$answer" != APPLIQUER ]]; then printf '  Opération annulée.\n'; exit 0; fi
 
     umask 077
-    exec 9>/run/cachyos-disk-setup.lock || fatal 'Impossible d’ouvrir le verrou.'
+    exec 9>/run/cachyos-disk-setup.lock || fatal "Impossible d’ouvrir le verrou."
     flock -n 9 || fatal 'Une autre exécution est déjà en cours.'
     # Revalider toutes les cibles avant d’ouvrir la première en écriture.
     verify_targets

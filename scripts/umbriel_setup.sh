@@ -119,7 +119,7 @@ validate_personal_paths() {
     esac
   done
   [[ $CONFIG_HOME == "$HOME/"* && $STATE_HOME == "$HOME/"* ]] || die 'Les dossiers XDG doivent se trouver sous le dossier personnel pour cette procédure.'
-  [[ $CONFIG_HOME != "$STATE_HOME" && $CONFIG_HOME != "$STATE_HOME/"* && $STATE_HOME != "$CONFIG_HOME/"* ]] || die 'Les dossiers XDG de configuration et d’état doivent être distincts et sans imbrication'
+  [[ $CONFIG_HOME != "$STATE_HOME" && $CONFIG_HOME != "$STATE_HOME/"* && $STATE_HOME != "$CONFIG_HOME/"* ]] || die "Les dossiers XDG de configuration et d’état doivent être distincts et sans imbrication"
 }
 validate_personal_paths
 USER_CONFIG=$CONFIG_HOME/umbriel/config.toml
@@ -225,7 +225,7 @@ preflight() {
     return
   fi
   # os-release est un fichier système de confiance, jamais un fichier téléchargé.
-  local ID= ID_LIKE=
+  local ID='' ID_LIKE=''
   source /etc/os-release
   [[ $ID == cachyos ]] || BLOCKERS+=("Distribution détectée : $ID ; CachyOS requis.")
   [[ ! -d /run/archiso ]] || BLOCKERS+=("L'environnement live ISO n'est pas pris en charge.")
@@ -307,7 +307,7 @@ show_package_categories() {
   show_package_category 'Trousseau de secrets' 'Stockage chiffré et interface de gestion des clés.' "${PACKAGES_SECRETS[@]}"
   show_package_category 'Intégration du bureau' 'Communication, autorisations, applications X11, ouverture des fichiers et presse-papiers.' "${PACKAGES_INTEGRATION[@]}"
   show_package_category 'Services de fichiers' 'Corbeille, volumes, partages SMB, appareils MTP, miniatures vidéo et archives (dont ZIP).' "${PACKAGES_FILES[@]}"
-  show_package_category 'Portails XDG' 'Partage d’écran, captures et dialogues pour les applications.' "${PACKAGES_PORTALS[@]}"
+  show_package_category 'Portails XDG' "Partage d’écran, captures et dialogues pour les applications." "${PACKAGES_PORTALS[@]}"
   show_package_category 'Matériel' 'Luminosité, batterie/alimentation, Bluetooth, impression CUPS et mises à jour firmware (fwupd).' "${PACKAGES_HARDWARE[@]}"
   show_package_category 'Polices et icônes' 'Texte, Liberation, JetBrainsMono Nerd Font pour Kitty, emojis, icônes Adwaita et thème sombre GTK.' "${PACKAGES_APPEARANCE[@]}"
   show_package_category 'Préparation des configurations' 'Génération et validation TOML des modules.' "${PACKAGES_SETUP[@]}"
@@ -392,7 +392,7 @@ write_rollback_script() {
       printf 'systemctl enable greetd.service\n'
     fi
     if [[ $nm_before != enabled ]]; then
-      printf '# NetworkManager n’était pas activé avant (%s) :\n' "${nm_before:-absent}"
+      printf "# NetworkManager n’était pas activé avant (%s) :\n" "${nm_before:-absent}"
       printf '# systemctl disable NetworkManager.service\n'
     fi
     for unit in "${HARDWARE_UNITS[@]}"; do

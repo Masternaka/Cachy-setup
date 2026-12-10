@@ -30,7 +30,7 @@ check_target() {
   [[ $(uname -s) == Linux && -r /etc/os-release ]] || die 'CachyOS installé requis.'
   local ID=
   source /etc/os-release
-  [[ $ID == cachyos && ! -d /run/archiso ]] || die 'Démarrer sur CachyOS installé, hors de l’ISO.'
+  [[ $ID == cachyos && ! -d /run/archiso ]] || die "Démarrer sur CachyOS installé, hors de l’ISO."
   local cmd
   for cmd in pacman systemctl sudo; do
     command -v "$cmd" >/dev/null || die "Commande requise absente : $cmd"
@@ -41,8 +41,8 @@ check_target() {
 }
 
 read_state() {
-  local output key value load= fragment= dropins=
-  ENABLED_STATE= ACTIVE_STATE=
+  local output key value load='' fragment='' dropins=''
+  ENABLED_STATE='' ACTIVE_STATE=''
   output=$(systemctl show sshd.service --property=LoadState,UnitFileState,ActiveState,FragmentPath,DropInPaths) || die 'Lecture de sshd.service impossible.'
   while IFS='=' read -r key value; do
     case $key in
