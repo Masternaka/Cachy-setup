@@ -16,11 +16,13 @@ UUIDS=(
 )
 LABELS=('Backup Medias' 'Disque Samsung' 'Medias' 'SSD')
 if [[ -f "$MACHINE_ENV" && ! -L "$MACHINE_ENV" ]]; then
+    DISK_UUIDS=()
+    DISK_LABELS=()
     # shellcheck source=../config/machine.env
     source "$MACHINE_ENV"
     [[ -z ${DISK_OWNER:-} ]] || OWNER=$DISK_OWNER
-    if (( ${#DISK_UUIDS[@]:-0} > 0 )); then UUIDS=("${DISK_UUIDS[@]}"); fi
-    if (( ${#DISK_LABELS[@]:-0} > 0 )); then LABELS=("${DISK_LABELS[@]}"); fi
+    if (( ${#DISK_UUIDS[@]} > 0 )); then UUIDS=("${DISK_UUIDS[@]}"); fi
+    if (( ${#DISK_LABELS[@]} > 0 )); then LABELS=("${DISK_LABELS[@]}"); fi
 fi
 FSTAB=/etc/fstab
 BOOT_MOUNT_OPTIONS=defaults,nofail
