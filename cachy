@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Point d'entrée unique pour Cachy-setup.
+# Délègue aux scripts du dépôt en conservant tous leurs garde-fous.
+set -Eeuo pipefail
+
+REPO_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd)
+
+usage() {
+  cat <<'HELP'
+Usage : ./cachy <commande> [options]
+
+Bureau Umbriel + Noctalia + Greeter :
+  plan [options]                 Aperçu de l'installation (sans sudo ni écriture)
+  install [options]              Installer le bureau après confirmation INSTALLER
+  config [options]               Afficher les profils locaux préparés
+
+Maintenance quotidienne des profils utilisateur (sans sudo ni pacman) :
+  update <profil|all> [options]  Aperçu (--plan) ou mise à jour (--apply) d'un ou tous les profils
+                                 Profils : umbriel, noctalia, kitty, luciole, xdg-desktop-portal, gtk-3.0, gtk-4.0, mimeapps.list, all
+  restore <dossier> [options]    Aperçu (--plan) ou restauration (--apply) d'une sauvegarde
+  backups                        Lister les sauvegardes de maintenance utilisateur
+  diagnose                       Diagnostic en lecture seule du bureau
+
+Opérations système indépendantes (aperçu par défaut ; ajouter --apply pour appliquer) :
+  ssh [options]                  Activer OpenSSH selon la configuration existante
+  disques [options]              Préparer les quatre volumes ext4 et /etc/fstab
+
+Vérification locale du dépôt :
+  check                          Syntaxe Bash, validation TOML, tests isolés et liens docs
+  help                           Afficher cette aide
+HELP
+}
+
+run_checks() {
+  bash -n "$REPO_ROOT/cachy" \
+    "$REPO_ROOT/scripts/umbriel_setup.sh" \
+    "$REPO_ROOT/scripts/ssh_setup.sh" \
+    "$REPO_ROOT/scripts/disk_setup.sh"
+  python3 -B "$REPO_ROOT/scripts/noctalia_dotfiles.py" --check --keyboard ca
+  python3 -B -m unittest discover -s "$REPO_ROOT/tests"
+  python3 -B "$REPO_ROOT/scripts/check_docs.py"
+}
+
+main() {
+  local cmd=${1:-help}
+  if (($#)); then shift; fi
+  case "$cmd" in
+    help|-h|--help)
+      usage
+      ;;
+    plan)
+      exec bash "$REPO_ROOT/scripts/umbriel_setup.sh" --plan "$@"
+      ;;
+    install)
+      exec bash "$REPO_ROOT/scripts/umbriel_setup.sh" --apply "$@"
+      ;;
+    config)
+      exec bash "$REPO_ROOT/scripts/umbriel_setup.sh" --print-config "$@"
+      ;;
+    update|restore|backups|diagnose)
+      exec python3 -B "$REPO_ROOT/scripts/profiles.py" "$cmd" "$@"
+      ;;
+    ssh)
+      exec bash "$REPO_ROOT/scripts/ssh_setup.sh" "$@"
+      ;;
+    disques|disks)
+      exec bash "$REPO_ROOT/scripts/disk_setup.sh" "$@"
+      ;;
+    check)
+      (($# == 0)) || { printf 'Erreur : ./cachy check n’accepte pas d’argument.\n' >&2; exit 2; }
+      run_checks
+      ;;
+    *)
+      printf 'Erreur : commande inconnue : %s\n\n' "$cmd" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

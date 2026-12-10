@@ -8,23 +8,32 @@ REPLACE=0
 KEYBOARD=ca
 VARIANT=
 BACKUP=
+BACKUP_NOTIFIED=0
 STAGE=
 REPO_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")/.." && pwd)
-CONFIG_ITEMS=(umbriel noctalia kitty xdg-desktop-portal mimeapps.list)
+MACHINE_ENV="$REPO_ROOT/config/machine.env"
+if [[ -f $MACHINE_ENV && ! -L $MACHINE_ENV ]]; then
+  # shellcheck source=../config/machine.env
+  source "$MACHINE_ENV"
+  [[ -z ${DEFAULT_KEYBOARD:-} ]] || KEYBOARD=$DEFAULT_KEYBOARD
+  VARIANT=${DEFAULT_VARIANT:-$VARIANT}
+fi
+CONFIG_ITEMS=(umbriel noctalia kitty luciole xdg-desktop-portal gtk-3.0 gtk-4.0 mimeapps.list)
 USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service gnome-keyring-daemon.socket)
+HARDWARE_UNITS=(bluetooth.service cups.socket)
 # Paquets demandés explicitement, regroupés par fonction. Les dépendances
 # supplémentaires restent résolues par pacman pendant la transaction.
 PACKAGES_DESKTOP=(umbriel noctalia)
 PACKAGES_LOGIN=(greetd noctalia-greeter)
-PACKAGES_APPLICATIONS=(kitty firefox firefox-i18n-fr thunar micro zed papers loupe mpv)
+PACKAGES_APPLICATIONS=(kitty firefox firefox-i18n-fr luciole thunar micro zed papers loupe mpv)
 PACKAGES_AUDIO=(pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pavucontrol)
 PACKAGES_NETWORK=(networkmanager)
 PACKAGES_SECRETS=(gnome-keyring seahorse)
 PACKAGES_INTEGRATION=(dbus polkit xorg-xwayland xdg-utils wl-clipboard)
 PACKAGES_FILES=(gvfs gvfs-smb gvfs-mtp tumbler ffmpegthumbnailer thunar-archive-plugin thunar-volman xarchiver zip unzip)
 PACKAGES_PORTALS=(xdg-desktop-portal xdg-desktop-portal-umbriel xdg-desktop-portal-gtk)
-PACKAGES_HARDWARE=(brightnessctl upower)
-PACKAGES_APPEARANCE=(ttf-dejavu ttf-liberation ttf-jetbrains-mono-nerd noto-fonts-emoji adwaita-icon-theme)
+PACKAGES_HARDWARE=(brightnessctl upower bluez bluez-utils cups fwupd)
+PACKAGES_APPEARANCE=(ttf-dejavu ttf-liberation ttf-jetbrains-mono-nerd noto-fonts-emoji adwaita-icon-theme adw-gtk-theme)
 PACKAGES_SETUP=(python)
 
 # Une seule transaction conserve la mise à jour complète et la résolution
@@ -43,8 +52,20 @@ BLOCKERS=()
 
 die() {
   printf 'Erreur : %s\n' "$*" >&2
-  [[ -z $BACKUP ]] || printf 'Sauvegarde et retour arrière : %s ; voir docs/noctalia.md.\n' "$BACKUP" >&2
+  if [[ -n $BACKUP ]]; then
+    printf 'Sauvegarde et retour arrière : %s ; voir docs/noctalia.md.\n' "$BACKUP" >&2
+    BACKUP_NOTIFIED=1
+  fi
   exit 1
+}
+cleanup_apply() {
+  local rc=$?
+  if [[ -n $STAGE ]]; then
+    rm -rf -- "$STAGE"
+  fi
+  if ((rc != 0 && BACKUP_NOTIFIED == 0)) && [[ -n $BACKUP ]]; then
+    printf 'Interruption/échec. État potentiellement partiel ; sauvegarde : %s. Voir docs/noctalia.md.\n' "$BACKUP" >&2
+  fi
 }
 help_text() {
   cat <<'EOF'
@@ -115,7 +136,7 @@ install_user_dotfiles() {
     if [[ -e $destination || -L $destination ]]; then
       sudo mv -- "$destination" "$BACKUP/replaced-user/$item"
     fi
-    cp -R -- "$prepared/user/$item" "$destination"
+    cp -pR -- "$prepared/user/$item" "$destination"
   done
   # Les modifications GUI ont priorité sur les modules : les conserver hors
   # du chemin actif, après sauvegarde, pour appliquer réellement le nouveau profil.
@@ -245,6 +266,8 @@ preflight() {
     if [[ -e $pkg && ! -f $pkg ]]; then
       BLOCKERS+=("Un fichier ordinaire est attendu : $pkg")
     fi
+  done
+  for pkg in "$GUI_SETTINGS" /etc/greetd/config.toml; do
     if [[ -e $pkg || -L $pkg ]] && ((REPLACE == 0)); then
       BLOCKERS+=("Configuration existante : $pkg ; examiner puis utiliser --replace-config si voulu.")
     fi
@@ -255,12 +278,12 @@ preflight() {
       BLOCKERS+=("Profil existant : $pkg ; examiner puis utiliser --replace-config si voulu.")
     fi
   done
-  for pkg in "$CONFIG_HOME" "$STATE_HOME" "$STATE_HOME/noctalia" "$CONFIG_HOME/umbriel" "$CONFIG_HOME/noctalia" "$CONFIG_HOME/kitty" "$CONFIG_HOME/xdg-desktop-portal" /etc/greetd /var/lib/noctalia-greeter; do
+  for pkg in "$CONFIG_HOME" "$STATE_HOME" "$STATE_HOME/noctalia" "$CONFIG_HOME/umbriel" "$CONFIG_HOME/noctalia" "$CONFIG_HOME/kitty" "$CONFIG_HOME/luciole" "$CONFIG_HOME/xdg-desktop-portal" "$CONFIG_HOME/gtk-3.0" "$CONFIG_HOME/gtk-4.0" /etc/greetd /var/lib/noctalia-greeter; do
     [[ ! -e $pkg || -d $pkg ]] || BLOCKERS+=("Un répertoire est attendu : $pkg")
   done
   # Refuser les redirections de chemins, y compris via un parent symbolique.
   if command -v realpath >/dev/null; then
-    for pkg in "$HOME" "$CONFIG_HOME" "$STATE_HOME" "$GUI_SETTINGS" "$CONFIG_HOME/umbriel" "$CONFIG_HOME/noctalia" "$CONFIG_HOME/kitty" "$CONFIG_HOME/xdg-desktop-portal" "$CONFIG_HOME/mimeapps.list" /etc/greetd /etc/greetd/config.toml /var/lib/noctalia-greeter; do
+    for pkg in "$HOME" "$CONFIG_HOME" "$STATE_HOME" "$GUI_SETTINGS" "$CONFIG_HOME/umbriel" "$CONFIG_HOME/noctalia" "$CONFIG_HOME/kitty" "$CONFIG_HOME/luciole" "$CONFIG_HOME/xdg-desktop-portal" "$CONFIG_HOME/gtk-3.0" "$CONFIG_HOME/gtk-4.0" "$CONFIG_HOME/mimeapps.list" /etc/greetd /etc/greetd/config.toml /var/lib/noctalia-greeter; do
       [[ $(realpath -m -s -- "$pkg") == "$(realpath -m -- "$pkg")" ]] || BLOCKERS+=("Lien symbolique dans le chemin : $pkg")
     done
   fi
@@ -278,15 +301,15 @@ show_package_categories() {
   printf '\nPaquets prévus par catégorie (toutes les catégories sont installées) :\n'
   show_package_category 'Bureau Wayland' 'Compositeur et interface du bureau.' "${PACKAGES_DESKTOP[@]}"
   show_package_category 'Écran de connexion' 'Service de connexion et interface Greeter.' "${PACKAGES_LOGIN[@]}"
-  show_package_category 'Applications' 'Terminal, Firefox avec langue française, fichiers, Micro, Zed, PDF avec Papers, images avec Loupe et médias avec mpv.' "${PACKAGES_APPLICATIONS[@]}"
+  show_package_category 'Applications' 'Terminal, Firefox avec langue française, fichiers (Luciole par défaut, Thunar en secours), Micro, Zed, PDF avec Papers, images avec Loupe et médias avec mpv.' "${PACKAGES_APPLICATIONS[@]}"
   show_package_category 'Audio' 'Serveur audio, compatibilité PulseAudio/ALSA, périphériques et réglages détaillés avec Pavucontrol.' "${PACKAGES_AUDIO[@]}"
   show_package_category 'Réseau' 'Contrôles réseau de Noctalia via NetworkManager ; connexions conservées.' "${PACKAGES_NETWORK[@]}"
   show_package_category 'Trousseau de secrets' 'Stockage chiffré et interface de gestion des clés.' "${PACKAGES_SECRETS[@]}"
   show_package_category 'Intégration du bureau' 'Communication, autorisations, applications X11, ouverture des fichiers et presse-papiers.' "${PACKAGES_INTEGRATION[@]}"
   show_package_category 'Services de fichiers' 'Corbeille, volumes, partages SMB, appareils MTP, miniatures vidéo et archives (dont ZIP).' "${PACKAGES_FILES[@]}"
   show_package_category 'Portails XDG' 'Partage d’écran, captures et dialogues pour les applications.' "${PACKAGES_PORTALS[@]}"
-  show_package_category 'Matériel' 'Contrôle de luminosité et informations de batterie/alimentation.' "${PACKAGES_HARDWARE[@]}"
-  show_package_category 'Polices et icônes' 'Texte, Liberation, JetBrainsMono Nerd Font pour Kitty, emojis et icônes.' "${PACKAGES_APPEARANCE[@]}"
+  show_package_category 'Matériel' 'Luminosité, batterie/alimentation, Bluetooth, impression CUPS et mises à jour firmware (fwupd).' "${PACKAGES_HARDWARE[@]}"
+  show_package_category 'Polices et icônes' 'Texte, Liberation, JetBrainsMono Nerd Font pour Kitty, emojis, icônes Adwaita et thème sombre GTK.' "${PACKAGES_APPEARANCE[@]}"
   show_package_category 'Préparation des configurations' 'Génération et validation TOML des modules.' "${PACKAGES_SETUP[@]}"
   printf '\n'
 }
@@ -315,14 +338,78 @@ Sauvegarde et retrait des réglages GUI prioritaires : $GUI_SETTINGS (si présen
 Assemblage des modules de Greeter dans /var/lib/noctalia-greeter/greeter.toml.
 Greeter 1.7.0 minimum requis pour l'horloge : heure sur 24 heures et date au-dessus du panneau.
 Activation audio et socket du trousseau pour le compte courant : ${USER_UNITS[*]} (sans --now).
-Activation de NetworkManager au prochain démarrage, sans arrêt du réseau actuel.
+Activation de NetworkManager, Bluetooth et impression (CUPS socket) au prochain démarrage, sans arrêt du réseau actuel.
 Activation de greetd au prochain démarrage, sans --now ; cible graphical.target.
-Ni pilotes GPU, ni modification des connexions réseau, ni Bluetooth, ni PAM personnalisé.
+Ni pilotes GPU, ni modification des connexions réseau, ni PAM personnalisé.
 Trousseau : sa création et son déverrouillage restent interactifs ; aucun mot de passe stocké par le script.
 Le portail Umbriel est inclus depuis les dépôts ; son fonctionnement reste à tester.
 Les transactions de paquets et leurs hooks peuvent créer des comptes/fichiers système.
 EOF
   if ((${#BLOCKERS[@]})); then printf 'Points bloquants :\n'; printf ' - %s\n' "${BLOCKERS[@]}"; fi
+  printf '\nRésumé :\n'
+  printf '  Paquets : %d | Profils utilisateur : %d | Clavier : %s (%s)\n' "${#REPO_PACKAGES[@]}" "${#CONFIG_ITEMS[@]}" "$KEYBOARD" "${VARIANT:-défaut}"
+  if ((${#BLOCKERS[@]})); then
+    printf '  Points bloquants : %d — Corriger les points ci-dessus avant --apply.\n' "${#BLOCKERS[@]}"
+  else
+    printf '  Points bloquants : 0 — Prêt pour --apply.\n'
+  fi
+}
+
+write_rollback_script() {
+  local backup_dir=$1 target_user=$2 config_home=$3 gui_settings=$4
+  local default_target greetd_before nm_before item unit unit_before
+  default_target=$(sudo cat "$backup_dir/default-target-before.txt" 2>/dev/null || true)
+  greetd_before=$(sudo cat "$backup_dir/greetd-enabled-before.txt" 2>/dev/null || true)
+  nm_before=$(sudo cat "$backup_dir/NetworkManager.service.before" 2>/dev/null || true)
+  {
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' \
+      '# Script de retour arrière généré automatiquement par umbriel_setup.sh.' \
+      '# Examiner ce fichier avant exécution manuelle avec sudo bash depuis une TTY de secours.' \
+      '# Ne désinstalle ni ne rétrograde aucun paquet pacman (voir packages-before.txt).'
+    printf 'BACKUP=%q\n' "$backup_dir"
+    printf 'TARGET_USER=%q\n' "$target_user"
+    printf 'CONFIG_HOME=%q\n' "$config_home"
+    printf 'GUI_SETTINGS=%q\n' "$gui_settings"
+    printf '%s\n' 'RESCUE="$BACKUP/before-rollback-$(date +%Y%m%d-%H%M%S)"' \
+      'install -d -m 0700 "$RESCUE" "$RESCUE/user"' \
+      'systemctl disable --now greetd.service 2>/dev/null || true'
+    if [[ -n $default_target ]]; then
+      printf 'systemctl set-default %q\n' "$default_target"
+    fi
+    printf '%s\n' \
+      'restore_path() {' \
+      '  local src=$1 absent_marker=$2 dst=$3 rescue_dst=$4' \
+      '  if [[ -e $dst || -L $dst ]]; then mv -- "$dst" "$rescue_dst"; fi' \
+      '  if [[ -e $src ]]; then cp -a -- "$src" "$dst"; elif [[ ! -e $absent_marker ]]; then printf "Attention : sauvegarde absente pour %s\n" "$dst" >&2; fi' \
+      '}' \
+      'restore_path "$BACKUP/greetd" "$BACKUP/greetd.absent" /etc/greetd "$RESCUE/greetd"' \
+      'restore_path "$BACKUP/greeter-state" "$BACKUP/greeter-state.absent" /var/lib/noctalia-greeter "$RESCUE/greeter-state"' \
+      'restore_path "$BACKUP/noctalia-settings" "$BACKUP/noctalia-settings.absent" "$GUI_SETTINGS" "$RESCUE/noctalia-settings.toml"'
+    for item in "${CONFIG_ITEMS[@]}"; do
+      printf 'restore_path "$BACKUP/user/%s" "$BACKUP/user/%s.absent" "$CONFIG_HOME/%s" "$RESCUE/user/%s"\n' "$item" "$item" "$item" "$item"
+    done
+    if [[ $greetd_before == enabled ]]; then
+      printf 'systemctl enable greetd.service\n'
+    fi
+    if [[ $nm_before != enabled ]]; then
+      printf '# NetworkManager n’était pas activé avant (%s) :\n' "${nm_before:-absent}"
+      printf '# systemctl disable NetworkManager.service\n'
+    fi
+    for unit in "${HARDWARE_UNITS[@]}"; do
+      unit_before=$(sudo cat "$backup_dir/$unit.before" 2>/dev/null || true)
+      if [[ $unit_before != enabled ]]; then
+        printf 'systemctl disable --now %q 2>/dev/null || true\n' "$unit"
+      fi
+    done
+    printf 'printf "Restauration des fichiers et services système terminée. Sauvegarde de secours : %%s\\n" "$RESCUE"\n'
+    for unit in "${USER_UNITS[@]}"; do
+      unit_before=$(sudo cat "$backup_dir/$unit.before" 2>/dev/null || true)
+      if [[ $unit_before != enabled ]]; then
+        printf 'printf "Optionnel (en utilisateur %s) : systemctl --user disable %s\\n"\n' "$target_user" "$unit"
+      fi
+    done
+  } | sudo tee "$backup_dir/retour-arriere.sh" >/dev/null
+  sudo chmod 0600 "$backup_dir/retour-arriere.sh"
 }
 preflight
 show_plan
@@ -339,13 +426,18 @@ preflight
 sudo -v
 sudo install -d -m 0700 /var/lib/cachy-setup
 BACKUP=$(sudo mktemp -d /var/lib/cachy-setup/noctalia-"$(date +%Y%m%d-%H%M%S)"-XXXXXX)
-trap 'printf "Interruption/échec. État potentiellement partiel ; sauvegarde : %s. Voir docs/noctalia.md.\n" "$BACKUP" >&2' ERR
+trap cleanup_apply EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 printf 'Sauvegarde : %s\n' "$BACKUP"
 pacman -Q | sudo tee "$BACKUP/packages-before.txt" >/dev/null
 printf '%s\n' "${PACKAGE_SOURCES[@]}" | sudo tee "$BACKUP/package-sources.txt" >/dev/null
 systemctl is-enabled greetd.service 2>/dev/null | sudo tee "$BACKUP/greetd-enabled-before.txt" >/dev/null || true
 systemctl get-default | sudo tee "$BACKUP/default-target-before.txt" >/dev/null
 systemctl is-enabled NetworkManager.service 2>/dev/null | sudo tee "$BACKUP/NetworkManager.service.before" >/dev/null || true
+for unit in "${HARDWARE_UNITS[@]}"; do
+  systemctl is-enabled "$unit" 2>/dev/null | sudo tee "$BACKUP/$unit.before" >/dev/null || true
+done
 for unit in "${USER_UNITS[@]}"; do
   systemctl --user is-enabled "$unit" 2>/dev/null | sudo tee "$BACKUP/$unit.before" >/dev/null || true
 done
@@ -370,11 +462,22 @@ for entry in greetd greeter-state noctalia-settings; do
     printf '%s\n' absent | sudo tee "$BACKUP/$entry.absent" >/dev/null
   fi
 done
+write_rollback_script "$BACKUP" "$(id -un)" "$CONFIG_HOME" "$GUI_SETTINGS"
+printf 'Script de retour arrière (à examiner avant usage) : %s/retour-arriere.sh\n' "$BACKUP"
+STAGE=$(mktemp -d "${TMPDIR:-/tmp}/cachy-noctalia.XXXXXX")
+PREPARED_BEFORE_PACMAN=0
+if command -v python3 >/dev/null; then
+  # Préparer et contrôler Kitty/TOML avant pacman -Syu pour éviter une mise à jour
+  # système inutile si GitHub ou un module bloque la préparation.
+  python3 -B "$REPO_ROOT/scripts/noctalia_dotfiles.py" --keyboard "$KEYBOARD" --variant "$VARIANT" --fetch-kitty --check --output "$STAGE/rendered"
+  sudo cp -a -- "$STAGE/rendered/system/kitty-source.json" "$BACKUP/kitty-source.json"
+  PREPARED_BEFORE_PACMAN=1
+fi
 sudo pacman -Syu --needed "${REPO_TARGETS[@]}"
 # Lecture de la base installée uniquement ; refuser une ancienne version avant
 # toute copie d'un profil contenant les réglages d'horloge apparus en 1.7.0.
 pacman -T 'noctalia-greeter>=1.7.0' >/dev/null || die 'Greeter 1.7.0 minimum requis pour la section clock ; configurations non remplacées.'
-for tool in umbriel start-umbriel noctalia noctalia-greeter-session noctalia-greeter-apply-appearance kitty kitten firefox thunar micro zeditor papers loupe mpv xarchiver zip unzip pavucontrol ffmpegthumbnailer python3 wl-copy brightnessctl nmcli gnome-keyring-daemon seahorse; do
+for tool in umbriel start-umbriel noctalia noctalia-greeter-session noctalia-greeter-apply-appearance kitty kitten firefox luciole thunar micro zeditor papers loupe mpv xarchiver zip unzip pavucontrol ffmpegthumbnailer python3 wl-copy brightnessctl bluetoothctl fwupdmgr nmcli gnome-keyring-daemon seahorse; do
   [[ -x /usr/bin/$tool ]] || die "Exécutable du paquet absent : /usr/bin/$tool ; greetd non activé."
 done
 # Recharger uniquement les définitions d'unités, sans démarrer de service.
@@ -386,14 +489,14 @@ done
 python3 -B "$REPO_ROOT/scripts/noctalia_dotfiles.py" --check-pam-root /etc/pam.d
 getent passwd greeter >/dev/null || die 'Compte système greeter absent ; vérifier les paquets.'
 [[ -f /usr/share/wayland-sessions/umbriel.desktop ]] || die 'Session Umbriel du paquet absente.'
-for desktop in firefox.desktop thunar.desktop dev.zed.Zed.desktop org.gnome.Papers.desktop org.gnome.Loupe.desktop mpv.desktop; do
+for desktop in firefox.desktop dev.noctalia.luciole.desktop thunar.desktop dev.zed.Zed.desktop org.gnome.Papers.desktop org.gnome.Loupe.desktop mpv.desktop; do
   [[ -f /usr/share/applications/$desktop ]] || die "Identifiant d'application absent : $desktop ; associations non appliquées."
 done
 # Préparer et vérifier les modules avant de remplacer les configurations actives.
-STAGE=$(mktemp -d "${TMPDIR:-/tmp}/cachy-noctalia.XXXXXX")
-trap '[[ -z $STAGE ]] || rm -rf -- "$STAGE"' EXIT
-python3 -B "$REPO_ROOT/scripts/noctalia_dotfiles.py" --keyboard "$KEYBOARD" --variant "$VARIANT" --fetch-kitty --check --output "$STAGE/rendered"
-sudo cp -a -- "$STAGE/rendered/system/kitty-source.json" "$BACKUP/kitty-source.json"
+if ((PREPARED_BEFORE_PACMAN == 0)); then
+  python3 -B "$REPO_ROOT/scripts/noctalia_dotfiles.py" --keyboard "$KEYBOARD" --variant "$VARIANT" --fetch-kitty --check --output "$STAGE/rendered"
+  sudo cp -a -- "$STAGE/rendered/system/kitty-source.json" "$BACKUP/kitty-source.json"
+fi
 validate_profiles "$STAGE/rendered/user" "$STAGE/validation-before-copy" validation-before-copy
 sudo cp -a -- "$STAGE/rendered" "$BACKUP/proposed"
 if ((REPLACE)); then
@@ -414,12 +517,16 @@ for unit in "${USER_UNITS[@]}"; do
 done
 sudo systemctl enable NetworkManager.service
 systemctl is-enabled --quiet NetworkManager.service || die 'Activation de NetworkManager non confirmée.'
+for unit in "${HARDWARE_UNITS[@]}"; do
+  sudo systemctl enable "$unit"
+  systemctl is-enabled --quiet "$unit" || die "Activation système non confirmée : $unit"
+done
 sudo systemctl enable greetd.service
 systemctl is-enabled --quiet greetd.service || die 'Activation de greetd non confirmée.'
 sudo systemctl set-default graphical.target
 [[ $(systemctl get-default) == graphical.target ]] || die 'Cible graphique non confirmée.'
 pacman -Q | sudo tee "$BACKUP/packages-after.txt" >/dev/null
-trap - ERR
+trap - INT TERM
 printf 'Préparation terminée. Sauvegarde : %s\n' "$BACKUP"
 printf 'Vous pouvez tester start-umbriel depuis cette TTY, puis redémarrer manuellement.\n'
 printf 'Au prochain démarrage, choisir Umbriel dans Greeter. Vérifications : docs/noctalia.md\n'

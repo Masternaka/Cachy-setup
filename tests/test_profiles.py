@@ -259,6 +259,34 @@ class ProfilesTests(unittest.TestCase):
             D.check_native_profiles(self.config, logs, runner=timeout, profiles=('umbriel',))
         self.assertIn('60', (logs / 'umbriel.log').read_text())
 
+    def test_file_profile_mimeapps_update_and_restore(self):
+        target = self.config / 'mimeapps.list'
+        target.write_text('[Default Applications]\ninode/directory=thunar.desktop;\n', encoding='utf-8')
+        before = P.snapshot(target)
+        proposed = self.home / 'proposed-mimeapps.list'
+        files, _ = P.prepare('mimeapps.list', 'ca', '')
+        P.write_profile(files, proposed, is_file=True)
+        backup = P.transact('mimeapps.list', self.config, self.state, proposed, before, None)
+        self.assertIn('dev.noctalia.luciole.desktop', target.read_text(encoding='utf-8'))
+        self.assertEqual((backup / 'before').read_text(encoding='utf-8'),
+                         '[Default Applications]\ninode/directory=thunar.desktop;\n')
+        current = P.snapshot(target)
+        P.transact('mimeapps.list', self.config, self.state, backup / 'before', current, None)
+        self.assertIn('thunar.desktop', target.read_text(encoding='utf-8'))
+
+    def test_update_all_plan_is_read_only_and_covers_all_profiles(self):
+        env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.config), XDG_STATE_HOME=str(self.state))
+        for name in ('NOCTALIA_CONFIG_HOME', 'NOCTALIA_STATE_HOME'):
+            env.pop(name, None)
+        before = P.snapshot(self.home)
+        result = subprocess.run([sys.executable, '-B', str(Path(P.__file__)), 'update', 'all', '--plan'],
+                                env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for profile in P.PROFILES:
+            self.assertIn('=== Profil : ' + profile + ' ===', result.stdout)
+        self.assertIn('Aucun réseau ni écriture en --plan', result.stdout)
+        self.assertEqual(P.snapshot(self.home), before)
+
 
 if __name__ == '__main__':
     unittest.main()

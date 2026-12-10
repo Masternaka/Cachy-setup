@@ -2,7 +2,7 @@
 text/html=firefox.desktop;
 x-scheme-handler/http=firefox.desktop;
 x-scheme-handler/https=firefox.desktop;
-inode/directory=thunar.desktop;
+inode/directory=dev.noctalia.luciole.desktop;
 text/plain=dev.zed.Zed.desktop;
 application/pdf=org.gnome.Papers.desktop;
 image/jpeg=org.gnome.Loupe.desktop;

@@ -16,7 +16,7 @@ default_view = "pinned"
 show_navigation_labels = true
 show_settings_button = true
 show_session_button = true
-pinned = ["firefox.desktop", "thunar.desktop", "dev.zed.Zed.desktop", "org.gnome.Papers.desktop", "org.gnome.Loupe.desktop", "mpv.desktop"]
+pinned = ["firefox.desktop", "dev.noctalia.luciole.desktop", "thunar.desktop", "dev.zed.Zed.desktop", "org.gnome.Papers.desktop", "org.gnome.Loupe.desktop", "mpv.desktop"]
 
 # Alt+Tab retrouve aussi les fenêtres des autres espaces et du deuxième écran.
 [shell.window_switcher]

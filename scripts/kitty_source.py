@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 import re
 import shlex
 import stat
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -23,10 +24,17 @@ MAX_TOTAL_SIZE = 8 * 1024 * 1024
 
 def download(url):
     request = Request(url, headers={"User-Agent": "Cachy-setup", "Accept": "application/vnd.github+json"})
-    with urlopen(request, timeout=30) as response:
-        if not response.url.startswith("https://"):
-            raise ValueError("Redirection non HTTPS refusée")
-        data = response.read(MAX_DOWNLOAD + 1)
+    try:
+        with urlopen(request, timeout=30) as response:
+            if not response.url.startswith("https://"):
+                raise ValueError("Redirection non HTTPS refusée")
+            data = response.read(MAX_DOWNLOAD + 1)
+    except HTTPError as error:
+        if error.code == 403 and error.headers and error.headers.get("X-RateLimit-Remaining") == "0":
+            raise ValueError("Limite de requêtes de l'API GitHub atteinte (HTTP 403) ; réessayer plus tard") from error
+        raise ValueError("Échec du téléchargement GitHub (HTTP " + str(error.code) + ")") from error
+    except URLError as error:
+        raise ValueError("Réseau ou GitHub indisponible : " + str(error.reason)) from error
     if len(data) > MAX_DOWNLOAD:
         raise ValueError("Téléchargement GitHub trop volumineux")
     return data
@@ -77,9 +85,12 @@ def prepare_kitty_files(original):
             if re.match(r"\s*include\s+", line):
                 tokens = shlex.split(line, comments=True)
                 if len(tokens) == 2 and tokens[1].startswith("~/.config/kitty/"):
-                    target = tokens[1][len("~/.config/kitty/"):]
-                    if ".." in PurePosixPath(target).parts or target not in original:
-                        raise ValueError("Include Kitty absent ou hors du profil : " + target)
+                    raw_target = tokens[1][len("~/.config/kitty/"):]
+                    if raw_target.startswith("/") or ".." in PurePosixPath(raw_target).parts:
+                        raise ValueError("Include Kitty absent ou hors du profil : " + raw_target)
+                    target = posixpath.normpath(raw_target)
+                    if target in (".", "..") or target.startswith("../") or target not in original:
+                        raise ValueError("Include Kitty absent ou hors du profil : " + raw_target)
                     relative = posixpath.relpath(target, posixpath.dirname(name) or ".")
                     # Ne modifier que le chemin, conserver commentaires et options.
                     line = line.replace(tokens[1], relative, 1)

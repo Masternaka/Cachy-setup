@@ -43,6 +43,9 @@ def check(root=ROOT):
     errors = []
     total = 0
     files = [root / 'README.md', root / 'AGENTS.md', *sorted((root / 'docs').glob('*.md'))]
+    copilot = root / '.github/copilot-instructions.md'
+    if copilot.is_file():
+        files.append(copilot)
     for path in files:
         if not path.is_file():
             errors.append('Document absent : ' + str(path))

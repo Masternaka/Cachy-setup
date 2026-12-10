@@ -4,6 +4,22 @@ Mes configurations et scripts pour personnaliser mon ordinateur sous **CachyOS**
 
 **Commencer ici**, puis ouvrir le guide correspondant à l'opération souhaitée. Les fichiers du dépôt sont des sources : leur modification ne les installe pas sur l'ordinateur.
 
+## Démarrage rapide avec `./cachy`
+
+Depuis la racine du dépôt complet sur CachyOS (sans `sudo` devant la commande) :
+
+```bash
+./cachy plan                    # Aperçu du bureau (sans sudo ni écriture)
+./cachy install                 # Installer le bureau après confirmation INSTALLER
+./cachy diagnose                # Diagnostic en lecture seule
+./cachy update all --plan       # Aperçu des mises à jour de profils utilisateur
+./cachy ssh                     # Aperçu OpenSSH (ajouter --apply pour appliquer)
+./cachy disques                 # Aperçu des 4 volumes ext4 (ajouter --apply pour appliquer)
+./cachy check                   # Vérifications locales du dépôt
+```
+
+`./cachy` délègue directement aux scripts de [scripts/](scripts/) en conservant tous leurs garde-fous. Les paramètres personnels (clavier, compte et UUID des disques) sont centralisés dans [config/machine.env](config/machine.env).
+
 ## Trouver le bon guide
 
 | Je veux… | Guide |
@@ -76,7 +92,7 @@ Un profil existant bloque l'installation du bureau. L'option `--replace-config` 
 | --- | --- | --- |
 | Bureau | `/var/lib/cachy-setup/noctalia-*` | [Premier lancement](docs/noctalia.md#premier-lancement-et-validation-réelle), puis [restauration](docs/noctalia.md#retour-arrière). Redémarrage manuel après succès. |
 | SSH | `/var/lib/cachy-setup/ssh-*` si une action est nécessaire | [État du service, connexion et retour arrière](docs/ssh.md#retour-arrière-et-vérification). Service démarré immédiatement si nécessaire. |
-| Disques | `/var/tmp/cachy-setup-disques.*` | [Journal et restauration des métadonnées](docs/disques.md#sauvegarde-et-restauration). Montages persistants au prochain démarrage. |
+| Disques | `/var/lib/cachy-setup/disques-*` | [Journal et restauration des métadonnées](docs/disques.md#sauvegarde-et-restauration). Montages persistants au prochain démarrage. |
 
 Conserver le chemin exact affiché par le script. Un arrêt sur erreur peut laisser un état partiel ; aucune restauration automatique ni annulation de la mise à jour des paquets n'est effectuée. Les relevés de métadonnées des volumes ne remplacent pas une sauvegarde de leurs données.
 
@@ -84,10 +100,12 @@ Conserver le chemin exact affiché par le script. Un arrêt sur erreur peut lais
 
 | Emplacement | Contenu |
 | --- | --- |
+| [cachy](cachy) | Point d'entrée unique pour le bureau, la maintenance, SSH, les disques et les vérifications. |
+| [config/machine.env](config/machine.env) | Paramètres personnels centralisés (clavier par défaut, compte et UUID des disques, sans secrets). |
 | [dotfiles/](dotfiles/) | Sources modulaires Umbriel, Noctalia, Greeter, portails et associations de fichiers ; [carte des modules](docs/configuration.md#modules-et-destinations). |
-| [scripts/](scripts/) | Trois scripts principaux, outil de maintenance des profils et auxiliaires Python de préparation/validation. Les outils Python n'installent pas de paquets. |
+| [scripts/](scripts/) | Scripts principaux, outil de maintenance des profils et auxiliaires Python de préparation/validation. Les outils Python n'installent pas de paquets. |
 | [docs/](docs/) | Guides par sujet ; l'ancien README des dotfiles est intégré au guide de configuration. |
-| [tests/](tests/) | Tests isolés du bureau, de SSH/disques et de la récupération Kitty. |
+| [tests/](tests/) | Tests isolés du bureau, de SSH/disques, de la maintenance et de la récupération Kitty. |
 | [AGENTS.md](AGENTS.md) | Consignes pour les assistants IA. |
 
 Les procédures détaillées sont maintenues dans leur guide ; ce README sert de point d'entrée commun.
@@ -97,16 +115,12 @@ Les procédures détaillées sont maintenues dans leur guide ; ce README sert de
 Depuis la racine, sans installer de dépendance ni appliquer les scripts :
 
 ```bash
-bash -n scripts/umbriel_setup.sh
-bash -n scripts/ssh_setup.sh
-bash -n scripts/disk_setup.sh
-python3 -B -m unittest discover -s tests
-python3 -B scripts/check_docs.py
+./cachy check
 ```
 
-Le 17 novembre 2026, les contrôles locaux ont relevé une syntaxe Bash correcte et **77 tests réussis, aucun ignoré**, dont 22 sur la maintenance ciblée et 3 sur la documentation. Ils utilisent des dossiers temporaires et des outils simulés. Ils ne prouvent pas le fonctionnement sur CachyOS : démarrage graphique, écrans, clavier, audio, réseau, trousseau, captures et partage d'écran, connexion SSH, montages et restauration des volumes restent à tester sur la cible. Le [rapport du 10 novembre](docs/verification-noctalia-2026-11-10.md) conserve ses relevés historiques ; les évolutions suivantes figurent dans les guides concernés.
+Le 10 décembre 2026, les contrôles locaux ont relevé une syntaxe Bash correcte, la validation TOML de tous les modules (`noctalia_dotfiles.py --check`) et **83 tests réussis, aucun ignoré**, dont 24 sur la maintenance ciblée, 13 sur la récupération Kitty, 13 sur SSH/disques, 30 sur le bureau/lanceur et 3 sur la documentation. Ils utilisent des dossiers temporaires et des outils simulés. Ils ne prouvent pas le fonctionnement sur CachyOS : démarrage graphique, écrans, clavier, Luciole/Thunar, audio, réseau, trousseau, captures et partage d'écran, connexion SSH, montages et restauration des volumes restent à tester sur la cible. Le [rapport du 10 novembre](docs/verification-noctalia-2026-11-10.md) conserve ses relevés historiques ; les évolutions suivantes figurent dans les guides concernés.
 
-Le [workflow GitHub](.github/workflows/verification.yml) est préparé pour automatiser ces vérifications ; aucun run distant n’est déclaré validé ici. Les nouveaux tests de maintenance couvrent notamment les différences, les sauvegardes, les modifications concurrentes et la restauration dans des dossiers temporaires.
+Le [workflow GitHub](.github/workflows/verification.yml) automatise ces vérifications ainsi que `shellcheck` sur les scripts Bash ; aucun run distant n’est déclaré validé ici. Les tests de maintenance couvrent notamment les différences, les sauvegardes, les modifications concurrentes et la restauration dans des dossiers temporaires.
 
 ## Confidentialité et interventions sur la machine
 

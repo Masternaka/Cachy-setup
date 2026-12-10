@@ -2,7 +2,7 @@
 "Mod+Return" = { action = "spawn kitty", repeat = false }
 # Afficher ou masquer le terminal déroulant, sans basculements répétés au maintien.
 "Mod+F12" = { action = "spawn kitten quick-access-terminal", repeat = false }
-"Mod+E" = { action = "spawn thunar", repeat = false }
+"Mod+E" = { action = "spawn luciole", repeat = false }
 "Mod+B" = { action = "spawn firefox", repeat = false }
 "Mod+Shift+E" = { action = "spawn zeditor", repeat = false }
 "Mod+Space" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }

@@ -67,9 +67,58 @@ class ConsultationTests(unittest.TestCase):
                 result = self.run_script(*arguments)
                 self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Points bloquants", result.stdout)
+        self.assertIn("Résumé :", result.stdout)
         self.assertIn("graphical.target", result.stdout)
         self.assertIn("No Desktop", result.stdout)
         self.assertIn("xdg-desktop-portal-umbriel", result.stdout)
+
+    def test_cachy_launcher_help_plan_and_unknown_command(self):
+        launcher = SCRIPT.parents[1] / "cachy"
+        self.assertTrue(os.access(launcher, os.X_OK), "./cachy doit être exécutable")
+        for args in ((), ("help",), ("plan",)):
+            result = subprocess.run(["bash", str(launcher), *args], env=self.env,
+                                    text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((self.root / "forbidden").exists())
+        unknown = subprocess.run(["bash", str(launcher), "inconnue"], env=self.env,
+                                 text=True, capture_output=True, timeout=10)
+        self.assertEqual(unknown.returncode, 2)
+
+    def test_rollback_script_generation_produces_valid_bash(self):
+        backup = self.root / "backup"
+        backup.mkdir()
+        (backup / "default-target-before.txt").write_text("multi-user.target\n")
+        (backup / "greetd-enabled-before.txt").write_text("disabled\n")
+        (backup / "NetworkManager.service.before").write_text("enabled\n")
+        for unit in ("bluetooth.service", "cups.socket"):
+            (backup / (unit + ".before")).write_text("disabled\n")
+        for unit in ("pipewire.socket", "pipewire-pulse.socket", "wireplumber.service", "gnome-keyring-daemon.socket"):
+            (backup / (unit + ".before")).write_text("disabled\n")
+        source = SCRIPT.read_text()
+        fn = "write_rollback_script() {" + source.split("write_rollback_script() {", 1)[1].split("\n}\n", 1)[0] + "\n}"
+        harness = f"""
+set -euo pipefail
+CONFIG_ITEMS=(umbriel noctalia kitty luciole xdg-desktop-portal gtk-3.0 gtk-4.0 mimeapps.list)
+USER_UNITS=(pipewire.socket pipewire-pulse.socket wireplumber.service gnome-keyring-daemon.socket)
+HARDWARE_UNITS=(bluetooth.service cups.socket)
+sudo() {{ "$@"; }}
+{fn}
+write_rollback_script {shlex.quote(str(backup))} gabriel {shlex.quote(str(self.home / '.config'))} {shlex.quote(str(self.home / '.local/state/noctalia/settings.toml'))}
+"""
+        result = subprocess.run(["bash", "-c", harness], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rollback = backup / "retour-arriere.sh"
+        self.assertTrue(rollback.is_file())
+        self.assertEqual(rollback.stat().st_mode & 0o777, 0o600)
+        syntax = subprocess.run(["bash", "-n", str(rollback)], capture_output=True, text=True, timeout=5)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        content = rollback.read_text()
+        self.assertIn("systemctl set-default multi-user.target", content)
+        self.assertIn("systemctl disable --now bluetooth.service", content)
+        self.assertIn("systemctl disable --now cups.socket", content)
+        self.assertIn("gtk-3.0", content)
+        self.assertIn("luciole", content)
+        self.assertIn("mimeapps.list", content)
 
     def test_apply_refuses_incompatible_target_before_sudo(self):
         result = self.run_script("--apply")
@@ -114,6 +163,7 @@ class ConsultationTests(unittest.TestCase):
         # Zed est distribué sous le nom zeditor par Arch/CachyOS.
         applications = {
             "kitty": ("kitty", None), "firefox": ("firefox", "firefox.desktop"),
+            "luciole": ("luciole", "dev.noctalia.luciole.desktop"),
             "thunar": ("thunar", "thunar.desktop"), "micro": ("micro", None),
             "zed": ("zeditor", "dev.zed.Zed.desktop"),
             "firefox-i18n-fr": (None, None),
@@ -135,10 +185,12 @@ class ConsultationTests(unittest.TestCase):
         for line in files["user/mimeapps.list"].splitlines():
             if "=" in line:
                 self.assertIn(line.split("=", 1)[1].rstrip(";"), desktops)
-        for association in ("application/pdf=org.gnome.Papers.desktop;",
+        for association in ("inode/directory=dev.noctalia.luciole.desktop;",
+                            "application/pdf=org.gnome.Papers.desktop;",
                             "image/png=org.gnome.Loupe.desktop;",
                             "video/mp4=mpv.desktop;", "audio/mpeg=mpv.desktop;"):
             self.assertIn(association, files["user/mimeapps.list"].splitlines())
+        self.assertIn('action = "spawn luciole"', files["user/umbriel/cfg/keybinds.toml"])
         if tomllib:
             # Les favoris du lanceur doivent aussi correspondre aux applications
             # réellement sélectionnées, et non à des identifiants d'un autre bureau.

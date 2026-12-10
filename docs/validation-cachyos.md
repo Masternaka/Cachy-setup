@@ -10,7 +10,7 @@ Cette fiche sert à consigner les essais sur l'ordinateur cible. **Aucun essai r
 | --- | --- |
 | Date et personne ayant effectué l'essai | Non renseigné |
 | Révision de Cachy-setup (`git rev-parse HEAD`, changements locaux éventuels) | Non renseignée |
-| Versions (`pacman -Q umbriel noctalia noctalia-greeter kitty`) | Non relevées |
+| Versions (`pacman -Q umbriel noctalia noctalia-greeter kitty luciole`) | Non relevées |
 | Matériel GPU/pilote et noyau | Non relevés |
 | Écrans annoncés par `umbriel outputs` | Non relevés |
 | Clavier de session et de connexion | Attendu : `ca`, variante vide ; non testé |
@@ -29,7 +29,8 @@ Utiliser les états **non testé**, **réussi**, **échoué** ou **sans objet**,
 | DP-1 à gauche et HDMI-A-2 à droite, 1920 × 1080 à 60 Hz | Non testé | |
 | Espaces 1–5 sur DP-1, 6–10 sur HDMI-A-2, déplacement des fenêtres | Non testé | |
 | Kitty normal et terminal déroulant `Super+F12`, masquage et réaffichage | Non testé | |
-| Lanceur, Thunar, Zed, PDF, images et médias avec leurs associations | Non testé | |
+| Lanceur, Luciole (par défaut + FileChooser), Thunar (secours), thème sombre GTK, Zed, PDF, images et médias | Non testé | |
+| Bluetooth (`bluetooth.service`), impression (`cups.socket`) et `fwupdmgr` | Non testé | |
 | Barre, presse-papiers, notifications et indicateurs audio | Non testé | |
 | Audio : sortie, microphone et changement de périphérique | Non testé | |
 | Réseau existant conservé, accès Internet après redémarrage | Non testé | |

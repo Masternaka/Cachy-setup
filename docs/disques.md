@@ -48,7 +48,7 @@ Les lignes ajoutées dans `/etc/fstab` utilisent exactement `defaults,nofail`, c
 
 ## Sauvegarde et restauration
 
-Un dossier privé `/var/tmp/cachy-setup-disques.*` conserve :
+Un dossier privé persistant `/var/lib/cachy-setup/disques-*` (hors `/var/tmp`, donc non purgé par `systemd-tmpfiles`) conserve :
 
 - `journal.tsv` : étapes commencées et terminées, même lors d'un échec partiel ;
 - `fstab.avant` et `fstab.verification` si de nouvelles entrées étaient nécessaires ;

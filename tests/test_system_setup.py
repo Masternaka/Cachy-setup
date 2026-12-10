@@ -46,7 +46,7 @@ class SystemSetupTests(unittest.TestCase):
         self.state = dict(LoadState='loaded', UnitFileState='disabled', ActiveState='inactive',
                           FragmentPath='/usr/lib/systemd/system/sshd.service', DropInPaths='')
         (self.root / 'state').write_text(json.dumps(self.state))
-        self.env = dict(os.environ, FIXTURE=str(self.root), SSH_SCRIPT=str(SSH),
+        self.env = dict(os.environ, FIXTURE=str(self.root), SSH_SCRIPT=str(SSH), DISK_SCRIPT=str(DISK),
                         PATH=str(self.bin) + os.pathsep + os.environ['PATH'])
 
     def shell(self, code, env=None):
@@ -80,10 +80,8 @@ sudo() {
         return [a for a in map(json.loads, path.read_text().splitlines()) if a[0] != 'show'] if path.exists() else []
 
     def disk_functions(self, names, body, **options):
-        source = DISK.read_text()
-        functions = '\n'.join(name + '() {' + source.split(name + '() {', 1)[1].split('\n}\n', 1)[0] + '\n}' for name in names)
-        prefix = "set -eu\nfatal() { printf '%s\\n' \"$*\" >&2; exit 1; }\n"
-        return self.shell(prefix + functions + '\n' + body, dict(self.env, **options))
+        prefix = "set -eu\nsource \"$DISK_SCRIPT\"\nfatal() { printf '%s\\n' \"$*\" >&2; exit 1; }\n"
+        return self.shell(prefix + body, dict(self.env, **options))
 
     def test_help_has_no_system_effect(self):
         for path in (SSH, DISK):
@@ -187,6 +185,36 @@ printf '%s\\n' "${FSTAB_LINES[@]}"
                      'UUID=other /mnt/Medias ext4 defaults 0 2\n',
                      'UUID=other /mnt/Medias/sub ext4 defaults 0 2\n'):
             self.assertNotEqual(self.plan_fstab(line).returncode, 0)
+
+    def test_disk_stage_fstab_writes_header_once_for_multiple_volumes(self):
+        original = '# exemple\nUUID=system / ext4 defaults 0 1\n'
+        (self.root / 'fstab').write_text(original)
+        snapshot = self.root / 'snapshot'
+        snapshot.mkdir()
+        body = '''
+FSTAB="$FIXTURE/fstab"
+UUIDS=(a b c d)
+LABELS=('Backup Medias' 'Disque Samsung' Medias SSD)
+DEVICES=(/dev/fixture1 /dev/fixture2 /dev/fixture3 /dev/fixture4)
+BOOT_MOUNT_OPTIONS=defaults,nofail
+check_mount_directory() { :; }
+findfs() { return 1; }
+realpath() { printf '%s\\n' "${!#}"; }
+sha256sum() { cksum "${!#}"; }
+cp() {
+  local src="${@: -2:1}" dst="${@: -1}"
+  command cp "$src" "$dst"
+}
+findmnt() { return 0; }
+plan_boot_mounts
+stage_fstab "$FIXTURE/snapshot"
+cat "$FSTAB_STAGE"
+'''
+        result = self.disk_functions(['plan_boot_mounts', 'stage_fstab'], body)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count('# CachyOS : volumes secondaires'), 1)
+        for label in ('/mnt/Backup\\040Medias', '/mnt/Disque\\040Samsung', '/mnt/Medias', '/mnt/SSD'):
+            self.assertIn(label + ' ext4 defaults,nofail 0 2', result.stdout)
 
 
 if __name__ == '__main__':

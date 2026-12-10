@@ -8,6 +8,8 @@ Limiter les changements à ce périmètre. Le développement d’applications ou
 
 ## Organisation
 
+- `cachy` : point d'entrée unique qui délègue aux scripts du dépôt (`plan`, `install`, `update`, `restore`, `backups`, `diagnose`, `ssh`, `disques`, `check`) sans contourner leurs garde-fous.
+- `config/machine.env` : paramètres personnels non sensibles centralisés (clavier par défaut, compte et UUID des disques).
 - `dotfiles/` : configurations modulaires du bureau Umbriel/Noctalia, de Greeter et des applications. Consulter `docs/configuration.md` avant de les modifier.
 - `scripts/umbriel_setup.sh` : installation du bureau après CachyOS « No Desktop », avec aperçu par défaut, confirmation, sauvegardes et activation au prochain démarrage.
 - `scripts/noctalia_dotfiles.py` : préparation des copies, vérification TOML et inclusions, appels aux validateurs natifs et lecture des inclusions PAM. Ce fichier n'installe aucun paquet.
@@ -21,7 +23,7 @@ Limiter les changements à ce périmètre. Le développement d’applications ou
 - `docs/noctalia.md` : guide canonique d'installation, effets, prérequis, sauvegardes et retour arrière.
 - `docs/verification-noctalia-2026-11-10.md` : vérification documentaire datée, preuves locales et validations restantes sur CachyOS.
 - `tests/test_umbriel_setup.py` : contrôles isolés des scripts et modules ; services, paquets et validateurs Linux simulés lorsque nécessaire.
-- `.github/copilot-instructions.md` : directives Copilot cohérentes avec le présent guide ; ne pas y maintenir une seconde procédure d'installation.
+- `.github/copilot-instructions.md` : consignes de rédaction des messages de commit en français pour Copilot ; ne pas y maintenir une seconde procédure d'installation.
 
 Les scripts SSH et disques sont adaptés des scripts 01 et 10 de Masternaka/CachyOS. Consulter docs/ssh.md et docs/disques.md : SSH conserve la configuration existante ; les disques reprennent quatre UUID personnels et conservent les groupes. Ne pas les présenter comme validés sur CachyOS réel. Les tests de tests/test_system_setup.py restent isolés et simulés.
 
@@ -54,7 +56,7 @@ Les scripts SSH et disques sont adaptés des scripts 01 et 10 de Masternaka/Cach
 - Cibler le système CachyOS déjà installé sur disque, avec compte utilisateur, accès sudo, pilotes et Internet fonctionnels. Ne pas transformer ce dépôt en installateur du système de base.
 - Conserver la pile choisie : Umbriel, Noctalia v5 et Noctalia Greeter. Niri sert de référence d'organisation des modules ; ne pas ajouter Niri, Hyprland, UWSM ou un autre bureau par supposition.
 - Garder les configurations locales versionnées dans `dotfiles/`, avec points d'entrée et modules. Kitty provient uniquement de Masternaka/CachyOS/main : enregistrer le commit utilisé et conserver les contrôles, sauvegardes et limites de récupération. Umbriel, Noctalia et Kitty disposent d'inclusions ; les modules Greeter sont assemblés lors de la préparation. Éviter de réintroduire un profil monolithique dans le script Bash.
-- Utiliser des chemins relatifs pour les inclusions, conserver la cohérence du clavier entre Umbriel et Greeter et laisser la détection des écrans/GPU automatique tant que les identifiants de la cible ne sont pas connus.
+- Utiliser des chemins relatifs pour les inclusions, conserver la cohérence du clavier entre Umbriel et Greeter, laisser la détection du GPU automatique et garder les identifiants d'écrans personnels (`DP-1`, `HDMI-A-2`) documentés comme adaptables.
 - Démarrer la session avec le `start-umbriel` du paquet, puis Noctalia une seule fois via l'autostart d'Umbriel. greetd doit lancer `noctalia-greeter-session`, pas directement l'exécutable d'interface.
 - Conserver les contrôles des unités de session, de leur ordre de démarrage et de la pile PAM fournie par la distribution. Le fonctionnement actuel ne réécrit pas PAM et laisse le déverrouillage du trousseau interactif ; toute évolution doit être documentée avec ses effets dans l'aperçu avant application.
 - Préserver les connexions réseau. Un gestionnaire concurrent nécessite une migration distincte ; ne pas le désactiver pour faire passer le script. Le backend iwd d'un NetworkManager existant doit rester possible.

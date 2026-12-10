@@ -1,0 +1,4 @@
+# Configuration de base pour Luciole ($XDG_CONFIG_HOME/luciole/config.toml).
+# Les réglages modifiés dans l'interface graphique de Luciole sont enregistrés
+# dans settings.toml et ont priorité sur ce fichier.
+# Ajouter ici les préférences personnelles après validation sur CachyOS.

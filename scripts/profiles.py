@@ -18,8 +18,14 @@ import tempfile
 from kitty_source import check_kitty_files, fetch_kitty
 from noctalia_dotfiles import check_files, check_native_profiles, render_files, validate_native_result
 
-PROFILES = ('umbriel', 'noctalia', 'kitty')
+PROFILES = ('umbriel', 'noctalia', 'kitty', 'luciole', 'xdg-desktop-portal', 'gtk-3.0', 'gtk-4.0', 'mimeapps.list')
+CORE_PROFILES = ('umbriel', 'noctalia', 'kitty')
+FILE_PROFILES = ('mimeapps.list',)
 LIMIT = 16 * 1024 * 1024
+
+
+def is_file_profile(profile):
+    return profile in FILE_PROFILES
 
 
 def safe_path(path):
@@ -123,11 +129,20 @@ def prepare(profile, keyboard, variant, fetch=False):
         return files, provenance
     files = render_files(keyboard, variant)
     check_files(files)
+    if is_file_profile(profile):
+        key = 'user/' + profile
+        if key not in files:
+            raise ValueError('Profil absent des sources : ' + profile)
+        return {'.': files[key]}, None
     prefix = 'user/' + profile + '/'
     return {name[len(prefix):]: text for name, text in files.items() if name.startswith(prefix)}, None
 
 
-def write_profile(files, path):
+def write_profile(files, path, is_file=False):
+    if is_file:
+        path.write_text(files['.'], encoding='utf-8')
+        path.chmod(0o600)
+        return
     path.mkdir(mode=0o700)
     for name, content in files.items():
         target = path / name
@@ -143,6 +158,25 @@ def validate(profile, config, logs):
         files = {p.relative_to(config / profile).as_posix(): p.read_text(encoding='utf-8')
                  for p in (config / profile).rglob('*') if p.is_file()}
         check_kitty_files(files)
+        return
+    if profile == 'mimeapps.list':
+        text = (config / profile).read_text(encoding='utf-8')
+        if '[Default Applications]' not in text:
+            raise ValueError('Section [Default Applications] absente dans mimeapps.list')
+        return
+    if profile in ('xdg-desktop-portal', 'gtk-3.0', 'gtk-4.0'):
+        files = [p for p in (config / profile).rglob('*') if p.is_file()]
+        if not files:
+            raise ValueError('Dossier de profil vide : ' + profile)
+        for item in files:
+            item.read_text(encoding='utf-8')
+        return
+    if profile == 'luciole':
+        check_files({
+            'user/umbriel/config.toml': '[include]\nfiles = []\n',
+            'user/noctalia/config.toml': '[include]\nfiles = []\n',
+            'user/luciole/config.toml': (config / profile / 'config.toml').read_text(encoding='utf-8'),
+        })
         return
     check_native_profiles(config, logs, profiles=(profile,))
 
@@ -202,8 +236,12 @@ def transact(profile, config, state, proposed, before, settings_before, reset_gu
     save_json(backup / 'manifest.json', record)
     # Garder aussi les journaux en cas de validation échouée avant remplacement.
     try:
+        file_mode = is_file_profile(profile)
         if before is not None:
-            shutil.copytree(target, backup / 'before', copy_function=shutil.copy2)
+            if file_mode:
+                shutil.copy2(target, backup / 'before')
+            else:
+                shutil.copytree(target, backup / 'before', copy_function=shutil.copy2)
             if snapshot(backup / 'before') != before:
                 raise ValueError('Le profil a changé pendant la sauvegarde')
         if reset_gui and settings_before is not None:
@@ -215,7 +253,10 @@ def transact(profile, config, state, proposed, before, settings_before, reset_gu
         with tempfile.TemporaryDirectory(prefix='.cachy-profile-', dir=str(config)) as temporary:
             stage = Path(temporary)
             if proposed.exists():
-                shutil.copytree(proposed, stage / profile, copy_function=shutil.copy2)
+                if file_mode:
+                    shutil.copy2(proposed, stage / profile)
+                else:
+                    shutil.copytree(proposed, stage / profile, copy_function=shutil.copy2)
                 if snapshot(stage / profile) != record['after']:
                     raise ValueError('Copies préparées incohérentes')
                 validator(profile, stage, backup / 'validation-before-copy')
@@ -249,47 +290,80 @@ def transact(profile, config, state, proposed, before, settings_before, reset_gu
     return backup
 
 
-def update(args, config, state):
-    if args.reset_gui and args.profile != 'noctalia':
-        raise ValueError('--reset-gui concerne uniquement Noctalia')
-    if args.fetch_kitty and args.profile != 'kitty':
-        raise ValueError('--fetch-kitty concerne uniquement Kitty')
-    if args.apply:
-        check_target()
-    target = safe_path(config / args.profile)
+def plan_single_profile(profile, args, config, state):
+    file_mode = is_file_profile(profile)
+    target = safe_path(config / profile)
     before = snapshot(target)
-    if before is not None and before['.']['type'] != 'dir':
-        raise ValueError('Un dossier de profil est attendu')
+    expected_type = 'file' if file_mode else 'dir'
+    if before is not None and before['.']['type'] != expected_type:
+        raise ValueError(('Un fichier ordinaire' if file_mode else 'Un dossier de profil') + ' est attendu : ' + profile)
     settings = safe_path(state / 'noctalia/settings.toml')
-    gui = snapshot(settings) if args.profile == 'noctalia' else None
+    gui = snapshot(settings) if profile == 'noctalia' else None
     if gui is not None:
         if gui['.']['type'] != 'file':
             raise ValueError('Un fichier de réglages GUI ordinaire est attendu')
         print('Réglages GUI prioritaires : ' + str(settings))
         print('RETRAIT après sauvegarde.' if args.reset_gui else 'CONSERVÉS : ils peuvent masquer les nouveaux réglages des modules.')
-    files, provenance = prepare(args.profile, args.keyboard, args.variant, args.fetch_kitty or args.apply)
+    files, provenance = prepare(profile, args.keyboard, args.variant, args.fetch_kitty or args.apply)
     if files is None:
         print('Kitty : source Masternaka/CachyOS/main. Aucun réseau ni écriture en --plan.')
         print('Ajouter --fetch-kitty pour lire le profil distant et ses différences (réseau explicite).')
-        return
+        return None
     # L'aperçu local reste en mémoire : aucun dossier temporaire n'est créé.
-    show_memory_diff(target, before, files)
+    show_memory_diff(target, before, files, is_file=file_mode)
     if provenance:
         print('Commit Kitty : ' + provenance['commit'])
-    if not args.apply:
+    return {'profile': profile, 'files': files, 'before': before, 'gui': gui,
+            'reset_gui': args.reset_gui and profile == 'noctalia', 'provenance': provenance,
+            'is_file': file_mode}
+
+
+def update(args, config, state):
+    if args.reset_gui and args.profile not in ('noctalia', 'all'):
+        raise ValueError('--reset-gui concerne uniquement Noctalia (ou all)')
+    if args.fetch_kitty and args.profile not in ('kitty', 'all'):
+        raise ValueError('--fetch-kitty concerne uniquement Kitty (ou all)')
+    if args.apply:
+        check_target()
+    selected = PROFILES if args.profile == 'all' else (args.profile,)
+    plans = []
+    for profile in selected:
+        if len(selected) > 1:
+            print('\n=== Profil : ' + profile + ' ===')
+        plan = plan_single_profile(profile, args, config, state)
+        if plan is not None:
+            plans.append(plan)
+    if not args.apply or not plans:
         return
-    if input('Pour remplacer ce seul profil après sauvegarde, saisir MODIFIER : ') != 'MODIFIER':
+    prompt = ('Pour remplacer ces ' + str(len(plans)) + ' profils après sauvegarde, saisir MODIFIER : '
+              if len(plans) > 1 else 'Pour remplacer ce seul profil après sauvegarde, saisir MODIFIER : ')
+    if input(prompt) != 'MODIFIER':
         raise ValueError('Annulé, aucun profil modifié')
     with operation_lock(state):
         safe_path(config)
         config.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='.cachy-proposed-', dir=str(config)) as temporary:
-            proposed = Path(temporary) / args.profile
-            write_profile(files, proposed)
-            transact(args.profile, config, state, proposed, before, gui, args.reset_gui, provenance)
+        for plan in plans:
+            with tempfile.TemporaryDirectory(prefix='.cachy-proposed-', dir=str(config)) as temporary:
+                proposed = Path(temporary) / plan['profile']
+                write_profile(plan['files'], proposed, is_file=plan['is_file'])
+                transact(plan['profile'], config, state, proposed, plan['before'],
+                         plan['gui'], plan['reset_gui'], plan['provenance'])
 
 
-def show_memory_diff(target, before, files):
+def show_memory_diff(target, before, files, is_file=False):
+    if is_file:
+        left = target.read_bytes() if before is not None else b''
+        right = files['.'].encode('utf-8')
+        if before is not None and left == right:
+            print('Aucune différence de contenu. En application, mode privé : fichier 0600.')
+            return
+        print(('AJOUT ' if before is None else 'MODIFICATION ') + target.name)
+        try:
+            print(text_safe(''.join(difflib.unified_diff(left.decode('utf-8').splitlines(True),
+                  right.decode('utf-8').splitlines(True), fromfile='actif/' + target.name, tofile='proposé/' + target.name))))
+        except UnicodeDecodeError:
+            print('Contenu binaire ; remplacement signalé sans affichage.')
+        return
     before = before or {}
     existing = {name for name, info in before.items() if info['type'] == 'file'}
     changed = 0
@@ -350,7 +424,7 @@ def restore(args, config, state):
 def compare(prepared, config, state):
     """Aperçu des copies déjà préparées par l'installateur, sans nouvelle récupération."""
     prepared = safe_path(Path(prepared).absolute())
-    for name in (*PROFILES, 'xdg-desktop-portal', 'mimeapps.list'):
+    for name in PROFILES:
         print('\nProfil : ' + name)
         if not (prepared / name).exists():
             raise ValueError('Copie préparée absente : ' + name)
@@ -362,11 +436,16 @@ def compare(prepared, config, state):
     print('greetd et Greeter : remplacement selon le plan initial, sauvegarde système dans le dossier affiché par l’installateur.')
 
 
-def run_read(command):
-    return subprocess.run(command, capture_output=True, text=True, timeout=15, env=dict(os.environ, LC_ALL='C', NO_COLOR='1'))
+def run_read(command, config=None):
+    env = dict(os.environ, LC_ALL='C', NO_COLOR='1')
+    if config is not None:
+        env['XDG_CONFIG_HOME'] = str(config)
+    return subprocess.run(command, capture_output=True, text=True, timeout=15, env=env)
 
 
-def diagnose(config, state, runner=run_read):
+def diagnose(config, state, runner=None):
+    if runner is None:
+        runner = lambda command: run_read(command, config=config)
     issues = 0
     def report(label, ok, detail):
         nonlocal issues
@@ -376,13 +455,13 @@ def diagnose(config, state, runner=run_read):
     release = dict(line.split('=', 1) for line in release.splitlines() if '=' in line)
     target = platform.system() == 'Linux' and release.get('ID', '').strip('"\'') == 'cachyos' and not Path('/run/archiso').exists()
     report('plateforme', target, platform.system() + ' ; cible attendue : CachyOS installé')
-    for pkg in ('umbriel', 'noctalia', 'noctalia-greeter', 'kitty', 'xdg-desktop-portal-umbriel'):
+    for pkg in ('umbriel', 'noctalia', 'noctalia-greeter', 'kitty', 'luciole', 'xdg-desktop-portal-umbriel'):
         try:
             result = runner(['pacman', '-Q', pkg])
             report('paquet ' + pkg, result.returncode == 0, result.stdout or result.stderr)
         except (OSError, subprocess.TimeoutExpired) as error:
             report('paquet ' + pkg, False, str(error))
-    for profile in PROFILES:
+    for profile in CORE_PROFILES:
         try:
             data = snapshot(config / profile)
             if data is None:
@@ -423,8 +502,8 @@ def diagnose(config, state, runner=run_read):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    update_parser = sub.add_parser('update', help='Mettre à jour un seul profil ; aperçu par défaut')
-    update_parser.add_argument('profile', choices=PROFILES)
+    update_parser = sub.add_parser('update', help='Mettre à jour un ou tous les profils ; aperçu par défaut')
+    update_parser.add_argument('profile', choices=(*PROFILES, 'all'))
     mode = update_parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--plan', action='store_true')

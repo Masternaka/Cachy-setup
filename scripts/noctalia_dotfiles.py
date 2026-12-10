@@ -49,8 +49,12 @@ def check_files(files, toml_parser=None):
     if toml_parser is None:
         try:
             import tomllib as toml_parser
-        except ImportError as error:
-            raise ValueError("Validation TOML : Python >= 3.11 requis") from error
+        except ImportError:
+            try:
+                # Repli sans installation sur le parseur déjà livré avec pip (Python < 3.11).
+                from pip._vendor import tomli as toml_parser
+            except ImportError as error:
+                raise ValueError("Validation TOML : Python >= 3.11 requis") from error
     parsed = {}
     for name, text in files.items():
         if name.endswith(".toml"):
@@ -92,6 +96,7 @@ def write_files(files, destination):
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with path.open("x", encoding="utf-8") as output:
             output.write(text)
+        path.chmod(0o600)
 
 
 def validate_native_result(name, result):

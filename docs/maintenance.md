@@ -2,7 +2,7 @@
 
 [Accueil](../README.md) · [Configuration et raccourcis](configuration.md) · [Installation complète](noctalia.md)
 
-L'outil [profiles.py](../scripts/profiles.py) gère **un seul profil utilisateur à la fois** : `umbriel`, `noctalia` ou `kitty`. Il n'installe aucun paquet, ne demande pas sudo, ne change aucun service et ne configure pas Greeter. Il est destiné à entretenir un bureau déjà installé.
+L'outil [profiles.py](../scripts/profiles.py) (accessible aussi via `./cachy update|restore|backups|diagnose`) gère les profils utilisateur : `umbriel`, `noctalia`, `kitty`, `luciole`, `xdg-desktop-portal`, `gtk-3.0`, `gtk-4.0`, `mimeapps.list`, ou l'ensemble avec `all`. Il n'installe aucun paquet, ne demande pas sudo, ne change aucun service et ne configure pas Greeter. Il est destiné à entretenir un bureau déjà installé.
 
 Toutes les commandes partent de la racine du dépôt complet. **Python 3.11 minimum** est requis pour les vérifications TOML ; le Python du système cible convient s'il satisfait cette version. Une application ou restauration exige CachyOS installé, un utilisateur ordinaire et un terminal local interactif. Aucune modification n'est appliquée à la machine de préparation lors du développement de cet outil.
 
@@ -18,9 +18,12 @@ Toutes les commandes partent de la racine du dépôt complet. **Python 3.11 mini
 ## Examiner une mise à jour
 
 ```bash
-python3 -B scripts/profiles.py update umbriel --plan
-python3 -B scripts/profiles.py update noctalia --plan
-python3 -B scripts/profiles.py update kitty --plan
+./cachy update all --plan
+# Ou un profil précis :
+./cachy update umbriel --plan
+./cachy update noctalia --plan
+./cachy update kitty --plan
+./cachy update mimeapps.list --plan
 ```
 
 Sans `--apply`, le mode aperçu est le défaut. Il ne crée pas de fichiers ni de sauvegarde. Les profils locaux sont préparés en mémoire ; les différences affichent ajouts, modifications et suppressions par rapport aux fichiers actifs. Les fichiers binaires sont signalés sans afficher leur contenu. Les différences peuvent contenir des données personnelles : ne pas publier leur sortie sans relecture.
@@ -40,9 +43,12 @@ Les options `--keyboard ca --variant multix` peuvent être utilisées pour un cl
 Choisir une seule commande :
 
 ```bash
-python3 -B scripts/profiles.py update kitty --apply
-python3 -B scripts/profiles.py update umbriel --apply
-python3 -B scripts/profiles.py update noctalia --apply
+./cachy update all --apply
+# Ou un seul profil :
+./cachy update kitty --apply
+./cachy update umbriel --apply
+./cachy update noctalia --apply
+./cachy update mimeapps.list --apply
 ```
 
 L'application Kitty autorise la récupération GitHub, puis affiche le commit et les différences **avant** de demander `MODIFIER`. Le profil récupéré est conservé en mémoire jusqu'à la préparation : aucun deuxième téléchargement ne change le contenu après confirmation.
@@ -120,12 +126,7 @@ Le workflow [verification.yml](../.github/workflows/verification.yml) prépare l
 Les commandes équivalentes sont :
 
 ```bash
-bash -n scripts/umbriel_setup.sh
-bash -n scripts/ssh_setup.sh
-bash -n scripts/disk_setup.sh
-python3 -B scripts/noctalia_dotfiles.py --check --keyboard ca
-python3 -B -m unittest discover -s tests
-python3 -B scripts/check_docs.py
+./cachy check
 ```
 
 La préparation du workflow ne signifie pas qu'un run GitHub a réussi : son exécution reste à vérifier après publication autorisée. Les contrôles locaux utilisent des fichiers temporaires et des validateurs simulés ; les essais sur CachyOS doivent être consignés dans la [fiche de validation réelle](validation-cachyos.md).

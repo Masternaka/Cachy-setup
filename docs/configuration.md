@@ -30,8 +30,10 @@ Les chemins locaux de la colonne Source sont relatifs à [dotfiles/](../dotfiles
 | `user/umbriel/cfg/media.toml` | même dossier | Volume, lecture multimédia et luminosité. |
 | `user/noctalia/config.toml` et `cfg/` | `$XDG_CONFIG_HOME/noctalia/` | Barre, widgets, shell, palette intégrée, captures, accessibilité et suivi système. |
 | [CachyOS — Dotfiles/kitty/.config/kitty](https://github.com/Masternaka/CachyOS/tree/main/Dotfiles/kitty/.config/kitty) | `$XDG_CONFIG_HOME/kitty/` | Profil récupéré depuis `main` par une opération explicitement demandée ; copie complète avec thèmes et provenance, remplacement après confirmation. Aucun profil Kitty en double dans ce dépôt. |
-| `user/xdg-desktop-portal/umbriel-portals.conf` | `$XDG_CONFIG_HOME/xdg-desktop-portal/` | Portail Umbriel pour les captures et le partage ; GTK pour le reste. |
-| `user/mimeapps.list` | `$XDG_CONFIG_HOME/mimeapps.list` | Firefox, Thunar, Zed, Papers, Loupe et mpv comme applications par défaut selon le type de fichier. |
+| `user/luciole/config.toml` | `$XDG_CONFIG_HOME/luciole/config.toml` | Base versionnée pour Luciole (les réglages GUI dans `settings.toml` restent prioritaires). |
+| `user/xdg-desktop-portal/umbriel-portals.conf` | `$XDG_CONFIG_HOME/xdg-desktop-portal/` | Portail Umbriel pour captures/partage, Luciole (avec repli GTK) pour le sélecteur de fichiers, GTK pour le reste. |
+| `user/gtk-3.0/settings.ini` et `user/gtk-4.0/settings.ini` | `$XDG_CONFIG_HOME/gtk-3.0/` et `gtk-4.0/` | Thème sombre GTK (`adw-gtk3-dark` et préférence sombre GTK 4) harmonisé avec Noctalia. |
+| `user/mimeapps.list` | `$XDG_CONFIG_HOME/mimeapps.list` | Firefox, Luciole (dossiers), Zed, Papers, Loupe et mpv comme applications par défaut selon le type de fichier. |
 | `system/greetd/config.toml` | `/etc/greetd/config.toml` | Lancement du wrapper de Greeter sur la console 1. |
 | `system/noctalia-greeter/*.toml` | assemblés dans `/var/lib/noctalia-greeter/greeter.toml` | Session Umbriel, clavier, apparence, horloge et authentification ; Greeter 1.7.0 minimum. |
 
@@ -102,7 +104,7 @@ Revue du 17 novembre 2026 fondée sur la documentation versionnée [Shell 5.4.1]
 | --- | --- |
 | `bar.toml` | Barre supérieure visible de 34 pixels, espace réservé, infobulles et témoin de capture. |
 | `widgets.toml` | Noms des cinq espaces de chaque écran, même vides ; titres bornés et lisibles au survol. Le témoin disparaît au repos et indique les captures détectées par PipeWire. |
-| `shell.toml` | Favoris Firefox, Thunar, Zed, Papers, Loupe et mpv ; Alt+Tab par utilisation récente sur les deux écrans et tous les espaces. |
+| `shell.toml` | Favoris Firefox, Luciole (par défaut), Thunar (secours), Zed, Papers, Loupe et mpv ; Alt+Tab par utilisation récente sur les deux écrans et tous les espaces. |
 | `capture.toml` | Image figée, dimensions et aide visibles ; confirmer la région avec Entrée/Espace. Copie au presse-papiers conservée. |
 | `theme.toml` | Palette sombre Noctalia et fond uni conservés. |
 | `accessibility.toml` | Échelle `1.20` préparée, inclusion commentée. |
@@ -120,7 +122,7 @@ Les deux inclusions commentées sont conservées : les valeurs intégrées s'app
 | --- | --- |
 | `Super+Entrée` | Ouvrir Kitty. |
 | `Super+F12` | Afficher ou masquer le terminal déroulant Kitty. |
-| `Super+B` / `Super+E` / `Super+Maj+E` | Ouvrir Firefox / Thunar / Zed. |
+| `Super+B` / `Super+E` / `Super+Maj+E` | Ouvrir Firefox / Luciole / Zed (Thunar reste disponible dans le lanceur en secours). |
 | `Super+Espace` / `Super+S` / `Super+Virgule` | Lanceur / panneau de contrôle / réglages. |
 | `Super+V` | Presse-papiers. |
 | `Super+Alt+L` / `Super+Échap` | Verrouiller / ouvrir le menu de session. |
@@ -163,7 +165,7 @@ Ces références suivent la branche actuelle ; la version actuelle du paquet Cac
 
 ### Applications et terminal
 
-Micro s'utilise dans Kitty avec `micro` ; `pavucontrol` ouvre les réglages audio détaillés. Thunar utilise Papers pour les PDF, Loupe pour les images, mpv pour les médias et Zed pour le texte, selon [mimeapps.list](../dotfiles/user/mimeapps.list). Xarchiver complète les archives ; les accès SMB/MTP et miniatures dépendent des services et appareils disponibles. Le script ne modifie aucun profil Firefox : sélectionner le français dans ses préférences si nécessaire.
+Micro s'utilise dans Kitty avec `micro` ; `pavucontrol` ouvre les réglages audio détaillés. **Luciole** est le gestionnaire de fichiers par défaut (`Super+E` et `inode/directory`), tandis que **Thunar** reste installé et épinglé en secours. Les associations de [mimeapps.list](../dotfiles/user/mimeapps.list) utilisent Papers pour les PDF, Loupe pour les images, mpv pour les médias et Zed pour le texte. Xarchiver complète les archives ; les accès SMB/MTP (`gvfs`) et miniatures dépendent des services et appareils disponibles. Le script ne modifie aucun profil Firefox : sélectionner le français dans ses préférences si nécessaire.
 
 `Super+F12` lance `kitten quick-access-terminal` : le premier appui ouvre le terminal déroulant, les suivants le masquent ou le réaffichent, en conservant sa session. La répétition de touche est désactivée pour éviter plusieurs basculements si F12 reste enfoncée. Selon la [documentation Kitty](https://sw.kovidgoyal.net/kitty/kittens/quick-access-terminal/), il utilise `quick-access-terminal.conf` dans le dossier de configuration Kitty ; ce fichier est repris du profil externe lorsqu'il y figure. `Super+Entrée` ouvre le terminal habituel. L'affichage réel reste à vérifier dans la session Umbriel sur CachyOS.
 

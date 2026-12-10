@@ -158,6 +158,12 @@ class KittySourceTests(unittest.TestCase):
             for name, content in prepared.items():
                 self.assertEqual((destination / 'user/kitty' / name).read_text(), content)
 
+    def test_dot_prefixed_home_include_is_normalized(self):
+        files = {'kitty.conf': 'include ~/.config/kitty/./themes/nord.conf\n', 'themes/nord.conf': 'foreground #fff\n'}
+        prepared, record = self.retrieve(archive_bytes(files))
+        self.assertEqual(prepared['kitty.conf'], 'include themes/nord.conf\n')
+        self.assertEqual(record['adapted_includes'][0]['to'], 'themes/nord.conf')
+
 
 if __name__ == '__main__':
     unittest.main()
